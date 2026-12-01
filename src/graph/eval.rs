@@ -1,5 +1,5 @@
 use super::stimulus::Stimulus;
-use super::{AigGraph, HashMap, NodeId};
+use super::{AigGraph, HashMap, LatchInit, NodeId};
 
 /// A packed Boolean simulation value.
 ///
@@ -37,8 +37,13 @@ impl<'a> Simulator<'a> {
         let mut current = Env::with_capacity(graph.latches.len() + graph.inputs.len());
 
         // TODO: Use each latch's reset value when reset values are supported.
-        for &latch_id in &graph.latches {
-            current.insert(latch_id, 0);
+        debug_assert_eq!(graph.latches.len(), graph.latch_inits.len());
+        for (&latch_id, &init) in graph.latches.iter().zip(graph.latch_inits.iter()) {
+            let init_value = match init {
+                LatchInit::DontCare | LatchInit::Zero => 0,
+                LatchInit::One => 1,
+            };
+            current.insert(latch_id, init_value);
         }
 
         Self { graph, current }
@@ -158,7 +163,7 @@ impl AigGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::AigBuilder;
+    use crate::graph::{AigBuilder, LatchInit};
 
     fn and(g: &mut AigBuilder, a: NodeId, b: NodeId) -> NodeId {
         g.add_and_optimized(a, b)
@@ -235,7 +240,9 @@ mod tests {
     }
 
     fn make_counter(g: &mut AigBuilder, bits: u32) {
-        let counter: Vec<_> = (0..bits).map(|_| g.add_latch(NodeId::FALSE)).collect();
+        let counter: Vec<_> = (0..bits)
+            .map(|_| g.add_latch(NodeId::FALSE, LatchInit::Zero))
+            .collect();
         let one = one(bits);
         let counter_next = add(g, &counter, &one);
         set_latch_inputs(g, &counter, &counter_next);

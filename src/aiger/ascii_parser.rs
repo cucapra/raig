@@ -3,7 +3,7 @@ use std::io::{BufRead, Error};
 use crate::aiger::{
     AigerHeader, LineReader, Literals, parse_symbol_table_and_comments, resolve_labels_and_latches,
 };
-use crate::graph::{AigBuilder, AigGraph, NodeId, SymbolTable};
+use crate::graph::{AigBuilder, AigGraph, LatchInit, NodeId, SymbolTable};
 
 pub fn parse_ascii_aiger_into_graph(
     header: AigerHeader,
@@ -29,7 +29,13 @@ pub fn parse_ascii_aiger_into_graph(
     for _ in 0..header.num_latches {
         let [latch_lit, latch_input_lit] = line_reader.read_ints()?.expect("malformed latch line");
 
-        let latch_id = graph.add_latch(NodeId::FALSE);
+        let init = line_reader.parse_int();
+        let init = match init {
+            None | Some(0) => LatchInit::Zero,
+            Some(1) => LatchInit::One,
+            Some(_) => LatchInit::DontCare,
+        };
+        let latch_id = graph.add_latch(NodeId::FALSE, init);
         literals.add(latch_lit, latch_id);
         latch_inputs.push((latch_id, latch_input_lit));
     }

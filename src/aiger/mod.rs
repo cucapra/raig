@@ -374,6 +374,12 @@ impl<'a, R: BufRead> LineReader<'a, R> {
         Ok(self.parser.parse_int())
     }
 
+    /// Returns one more integer if it exists on current line.
+    fn parse_int(&mut self) -> Option<usize> {
+        self.parser.skip_whitespace();
+        self.parser.parse_int()
+    }
+
     /// Read a line containing a whitespace-separated list of integers.
     fn read_ints<const N: usize>(&mut self) -> std::io::Result<Option<[usize; N]>> {
         self.parser.read_line(self.reader)?;

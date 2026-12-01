@@ -45,12 +45,21 @@ pub enum LabelKind {
     Fairness,
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
+pub enum LatchInit {
+    #[default]
+    Zero,
+    One,
+    DontCare,
+}
+
 /// A built AIG that can be evaluated, simulated, or rendered as DOT.
 #[derive(Debug)]
 pub struct AigGraph {
     nodes: Vec<AigNode>,
     inputs: Vec<NodeId>,
     latches: Vec<NodeId>,
+    latch_inits: Vec<LatchInit>,
     outputs: Vec<NodeId>,
     bad_states: Vec<NodeId>,
     constraints: Vec<NodeId>,
@@ -250,6 +259,7 @@ impl AigGraph {
             nodes: Vec::new(),
             inputs: Vec::new(),
             latches: Vec::new(),
+            latch_inits: Vec::new(),
             outputs: Vec::new(),
             bad_states: vec![],
             constraints: vec![],
@@ -374,12 +384,13 @@ impl AigBuilder {
     ///
     /// If the next-state signal is not known yet, pass [`NodeId::FALSE`] and
     /// update the latch later with [`AigNode::set_latch_input`].
-    pub fn add_latch(&mut self, latch_input: NodeId) -> NodeId {
+    pub fn add_latch(&mut self, latch_input: NodeId, latch_init: LatchInit) -> NodeId {
         let index = self.graph.nodes.len();
         let id = NodeId::from(index);
 
         self.graph.nodes.push(AigNode::new_latch(latch_input));
         self.graph.latches.push(id);
+        self.graph.latch_inits.push(latch_init);
 
         id
     }
