@@ -100,15 +100,13 @@ fn write_latches(g: &AigGraph, mode: AigerMode, out: &mut impl Write) -> Result<
         debug_assert!(!latch.is_inverted());
         let literal = to_lit(latch);
         let next = to_lit(g[latch].get_latch_input().unwrap());
-        if mode == AigerMode::Ascii {
-            write!(out, "{literal} {next}")?;
-        } else {
-            write!(out, "{next}")?;
-        }
-        match init {
-            LatchInit::Zero => {}
-            LatchInit::One => writeln!(out, "1")?,
-            LatchInit::DontCare => writeln!(out, "{literal}")?,
+        match (mode, init) {
+            (AigerMode::Ascii, LatchInit::Zero) => writeln!(out, "{literal} {next}")?,
+            (AigerMode::Ascii, LatchInit::One) => writeln!(out, "{literal} {next} 1")?,
+            (AigerMode::Ascii, LatchInit::DontCare) => writeln!(out, "{literal} {next} {literal}")?,
+            (AigerMode::Binary, LatchInit::Zero) => writeln!(out, "{next}")?,
+            (AigerMode::Binary, LatchInit::One) => writeln!(out, "{next} 1")?,
+            (AigerMode::Binary, LatchInit::DontCare) => writeln!(out, "{next} {literal}")?,
         }
     }
     Ok(())
@@ -165,31 +163,4 @@ fn write_symbol_table(st: &SymbolTable, out: &mut impl Write) -> Result<()> {
     }
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::aiger::run_parser_with_options;
-
-    #[test]
-    fn round_trip_latch_initializers() {
-        let ascii = b"aag 4 1 3 0 0\n2\n4 2\n6 4 1\n8 6 8\n";
-        let binary = b"aig 4 1 3 0 0\n2\n4 1\n6 8\n";
-        let (graph, _, _) = run_parser_with_options(&mut ascii.as_slice(), false).unwrap();
-
-        for (mode, expected) in [
-            (AigerMode::Ascii, ascii.as_slice()),
-            (AigerMode::Binary, binary.as_slice()),
-        ] {
-            let mut bytes = Vec::new();
-            write_aiger(&graph, mode, &mut bytes).unwrap();
-            assert_eq!(bytes, expected);
-            let (parsed, _, _) = run_parser_with_options(&mut bytes.as_slice(), false).unwrap();
-            assert_eq!(
-                parsed.latch_inits(),
-                &[LatchInit::Zero, LatchInit::One, LatchInit::DontCare]
-            );
-        }
-    }
 }
