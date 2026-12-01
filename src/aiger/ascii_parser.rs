@@ -74,11 +74,9 @@ pub fn parse_ascii_aiger_into_graph(
 mod tests {
     use crate::aiger::run_parser_with_options;
 
-    #[test]
-    fn test_latch_init() {
-        // latch starts at one and is updated to 0 in the next cycle
-        let circuit = b"aag 1 0 1 1 0\n2 0 1\n2\n";
-        let (graph, _, _) = run_parser_with_options(&mut circuit.as_slice(), false).unwrap();
+    fn do_test_latch_init(circuit: &[u8]) {
+        let (graph, _, _) =
+            run_parser_with_options(&mut std::io::Cursor::new(circuit), false).unwrap();
 
         // simulate for 2 cycles
         let inputs = [vec![], vec![]];
@@ -87,5 +85,19 @@ mod tests {
         // 1 -> 0
         assert_eq!(trace[0].outputs[0] & 1, 1);
         assert_eq!(trace[1].outputs[0] & 1, 0);
+    }
+
+    #[test]
+    fn test_latch_init_ascii() {
+        // latch starts at one and is updated to 0 in the next cycle
+        let circuit = b"aag 1 0 1 1 0\n2 0 1\n2\n";
+        do_test_latch_init(circuit);
+    }
+
+    #[test]
+    fn test_latch_init_binary() {
+        // latch starts at one and is updated to 0 in the next cycle
+        let circuit = b"aig 1 0 1 1 0\n0 1\n2\n";
+        do_test_latch_init(circuit);
     }
 }
