@@ -287,6 +287,10 @@ impl AigGraph {
         &self.latches
     }
 
+    pub fn latch_inits(&self) -> &[LatchInit] {
+        &self.latch_inits
+    }
+
     pub fn bad_states(&self) -> &[NodeId] {
         &self.bad_states
     }

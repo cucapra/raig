@@ -3,7 +3,7 @@
 // author: Kevin Laeufer <laeufer@cornell.edu>
 
 use crate::aiger::AigerMode;
-use crate::graph::{AigGraph, NodeId, SymbolTable};
+use crate::graph::{AigGraph, LatchInit, NodeId, SymbolTable};
 use std::io::{Result, Write};
 
 pub fn write_ascii_aiger(g: &AigGraph, out: &mut impl Write) -> Result<()> {
@@ -48,11 +48,7 @@ fn write_ascii_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         debug_assert!(!input.is_inverted());
         writeln!(out, "{}", to_lit(input))?;
     }
-    for &latch in g.latches() {
-        debug_assert!(!latch.is_inverted());
-        let next = g[latch].get_latch_input().unwrap();
-        writeln!(out, "{} {}", to_lit(latch), to_lit(next))?;
-    }
+    write_latches(g, AigerMode::Ascii, out)?;
     for (_, _, node) in g.labels() {
         writeln!(out, "{}", to_lit(node))?;
     }
@@ -76,9 +72,7 @@ fn write_binary_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         assert_eq!(to_lit(latch), 2 * (idx + offset + 1));
     }
 
-    for &latch in g.latches() {
-        writeln!(out, "{}", to_lit(g[latch].get_latch_input().unwrap()))?;
-    }
+    write_latches(g, AigerMode::Binary, out)?;
     for (_, _, source) in g.labels() {
         writeln!(out, "{}", to_lit(source))?;
     }
@@ -98,6 +92,25 @@ fn write_binary_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         write_delta(out, delta1 as u64)?;
     }
 
+    Ok(())
+}
+
+fn write_latches(g: &AigGraph, mode: AigerMode, out: &mut impl Write) -> Result<()> {
+    for (&latch, &init) in g.latches().iter().zip(g.latch_inits()) {
+        debug_assert!(!latch.is_inverted());
+        let literal = to_lit(latch);
+        let next = to_lit(g[latch].get_latch_input().unwrap());
+        if mode == AigerMode::Ascii {
+            write!(out, "{literal} {next}")?;
+        } else {
+            write!(out, "{next}")?;
+        }
+        match init {
+            LatchInit::Zero => {}
+            LatchInit::One => writeln!(out, "1")?,
+            LatchInit::DontCare => writeln!(out, "{literal}")?,
+        }
+    }
     Ok(())
 }
 
@@ -152,4 +165,31 @@ fn write_symbol_table(st: &SymbolTable, out: &mut impl Write) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aiger::run_parser_with_options;
+
+    #[test]
+    fn round_trip_latch_initializers() {
+        let ascii = b"aag 4 1 3 0 0\n2\n4 2\n6 4 1\n8 6 8\n";
+        let binary = b"aig 4 1 3 0 0\n2\n4 1\n6 8\n";
+        let (graph, _, _) = run_parser_with_options(&mut ascii.as_slice(), false).unwrap();
+
+        for (mode, expected) in [
+            (AigerMode::Ascii, ascii.as_slice()),
+            (AigerMode::Binary, binary.as_slice()),
+        ] {
+            let mut bytes = Vec::new();
+            write_aiger(&graph, mode, &mut bytes).unwrap();
+            assert_eq!(bytes, expected);
+            let (parsed, _, _) = run_parser_with_options(&mut bytes.as_slice(), false).unwrap();
+            assert_eq!(
+                parsed.latch_inits(),
+                &[LatchInit::Zero, LatchInit::One, LatchInit::DontCare]
+            );
+        }
+    }
 }
