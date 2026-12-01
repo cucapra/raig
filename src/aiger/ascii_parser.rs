@@ -63,3 +63,23 @@ pub fn parse_ascii_aiger_into_graph(
     let (st, comments) = parse_symbol_table_and_comments(&mut line_reader)?;
     Ok((graph.build(), st, comments))
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::aiger::run_parser_with_options;
+
+    #[test]
+    fn test_latch_init() {
+        // latch starts at one and is updated to 0 in the next cycle
+        let circuit = b"aag 1 0 1 1 0\n2 0 1\n2\n";
+        let (graph, _, _) = run_parser_with_options(&mut circuit.as_slice(), false).unwrap();
+
+        // simulate for 2 cycles
+        let inputs = [vec![], vec![]];
+        let trace = graph.simulate(inputs.as_slice());
+
+        // 1 -> 0
+        assert_eq!(trace[0].outputs[0] & 1, 1);
+        assert_eq!(trace[1].outputs[0] & 1, 0);
+    }
+}
