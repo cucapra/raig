@@ -41,7 +41,7 @@ impl<'a> Simulator<'a> {
         for (&latch_id, &init) in graph.latches.iter().zip(graph.latch_inits.iter()) {
             let init_value = match init {
                 LatchInit::DontCare | LatchInit::Zero => 0,
-                LatchInit::One => 1,
+                LatchInit::One => Value::MAX,
             };
             current.insert(latch_id, init_value);
         }

@@ -73,6 +73,7 @@ pub fn parse_ascii_aiger_into_graph(
 #[cfg(test)]
 mod tests {
     use crate::aiger::run_parser_with_options;
+    use crate::graph::Value;
 
     fn do_test_latch_init(circuit: &[u8]) {
         let (graph, _, _) =
@@ -83,8 +84,8 @@ mod tests {
         let trace = graph.simulate(inputs.as_slice());
 
         // 1 -> 0
-        assert_eq!(trace[0].outputs[0] & 1, 1);
-        assert_eq!(trace[1].outputs[0] & 1, 0);
+        assert_eq!(trace[0].outputs[0], Value::MAX);
+        assert_eq!(trace[1].outputs[0], 0);
     }
 
     #[test]
