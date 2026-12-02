@@ -63,7 +63,7 @@ pub struct AigGraph {
     outputs: Vec<NodeId>,
     bad_states: Vec<NodeId>,
     constraints: Vec<NodeId>,
-    justice: Vec<NodeId>,
+    justice: Vec<Vec<NodeId>>,
     fairness: Vec<NodeId>,
 }
 
@@ -299,7 +299,7 @@ impl AigGraph {
         &self.constraints
     }
 
-    pub fn justice(&self) -> &[NodeId] {
+    pub fn justice(&self) -> &[Vec<NodeId>] {
         &self.justice
     }
 
@@ -320,8 +320,8 @@ impl AigGraph {
             .map(|(idx, _)| NodeId::from(idx))
     }
 
-    /// Returns an iterator over all labels in the following order:
-    /// output -> bad_states -> constraints -> justice -> fairness
+    /// Returns an iterator over all none-liveness labels in the following order:
+    /// output -> bad_states -> constraints
     pub fn labels(&self) -> impl Iterator<Item = (LabelKind, usize, NodeId)> {
         self.outputs
             .iter()
@@ -338,18 +338,6 @@ impl AigGraph {
                     .iter()
                     .enumerate()
                     .map(|(i, &n)| (LabelKind::Constraints, i, n)),
-            )
-            .chain(
-                self.justice
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &n)| (LabelKind::Justice, i, n)),
-            )
-            .chain(
-                self.fairness
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &n)| (LabelKind::Fairness, i, n)),
             )
     }
 }
@@ -473,8 +461,8 @@ impl AigBuilder {
         self.graph.constraints.push(output);
     }
 
-    pub fn add_justice(&mut self, output: NodeId) {
-        self.graph.justice.push(output);
+    pub fn add_justice(&mut self, sources: Vec<NodeId>) {
+        self.graph.justice.push(sources);
     }
 
     pub fn add_fairness(&mut self, output: NodeId) {

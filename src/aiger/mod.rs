@@ -82,13 +82,9 @@ impl AigerMode {
 }
 
 impl AigerHeader {
-    /// Returns the total number of outputs, bad_states, invariants, justice and fairness properties
+    /// Returns the total number of outputs, bad_states, and invariants
     pub fn num_labels(&self) -> usize {
-        self.num_outputs
-            + self.num_bad_states
-            + self.num_invariants
-            + self.num_justice
-            + self.num_fairness
+        self.num_outputs + self.num_bad_states + self.num_invariants
     }
 }
 
@@ -175,8 +171,36 @@ pub fn verify_aiger_header(reader: &mut impl BufRead) -> Result<AigerHeader, Err
     })
 }
 
+fn read_labels<R: BufRead>(
+    reader: &mut LineReader<R>,
+    header: &AigerHeader,
+) -> std::io::Result<(Vec<usize>, Vec<usize>)> {
+    let mut label_lits = Vec::with_capacity(header.num_labels());
+    for _ in 0..header.num_labels() {
+        label_lits.push(reader.read_int()?.expect("malformed label literal"));
+    }
+
+    let mut justice_lens = Vec::with_capacity(header.num_justice);
+    for _ in 0..header.num_justice {
+        justice_lens.push(reader.read_int()?.expect("malformed justice size"));
+    }
+    for &len in &justice_lens {
+        if len == 0 {
+            continue;
+        }
+        let mut lits = reader.read_ints_to_vec()?;
+        debug_assert_eq!(len, lits.len());
+        label_lits.append(&mut lits);
+    }
+    for _ in 0..header.num_fairness {
+        label_lits.push(reader.read_int()?.expect("malformed fairness literal"));
+    }
+    Ok((label_lits, justice_lens))
+}
+
 fn resolve_labels_and_latches(
     mut label_lits: Vec<usize>,
+    justice_lens: Vec<usize>,
     latch_inputs: Vec<(NodeId, usize)>,
     header: &AigerHeader,
     graph: &mut AigBuilder,
@@ -198,8 +222,12 @@ fn resolve_labels_and_latches(
     for _ in 0..header.num_invariants {
         graph.add_invariant(literals.get(label_lits.pop().unwrap()));
     }
-    for _ in 0..header.num_justice {
-        graph.add_justice(literals.get(label_lits.pop().unwrap()));
+    debug_assert_eq!(justice_lens.len(), header.num_justice);
+    for len in justice_lens {
+        let sources = (0..len)
+            .map(|_| literals.get(label_lits.pop().unwrap()))
+            .collect();
+        graph.add_justice(sources);
     }
     for _ in 0..header.num_fairness {
         graph.add_fairness(literals.get(label_lits.pop().unwrap()));
@@ -343,6 +371,16 @@ impl LineParser {
         if failed { None } else { Some(arr) }
     }
 
+    pub fn parse_ints_to_vec(&mut self) -> Vec<usize> {
+        let mut out = vec![];
+        self.skip_whitespace();
+        while let Some(i) = self.parse_int() {
+            out.push(i);
+            self.skip_whitespace();
+        }
+        out
+    }
+
     /// Consume a sequence of non-whitespace bytes.
     pub fn parse_word(&mut self) -> &[u8] {
         let start_pos = self.pos;
@@ -384,6 +422,11 @@ impl<'a, R: BufRead> LineReader<'a, R> {
     fn read_ints<const N: usize>(&mut self) -> std::io::Result<Option<[usize; N]>> {
         self.parser.read_line(self.reader)?;
         Ok(self.parser.parse_ints())
+    }
+
+    fn read_ints_to_vec(&mut self) -> std::io::Result<Vec<usize>> {
+        self.parser.read_line(self.reader)?;
+        Ok(self.parser.parse_ints_to_vec())
     }
 }
 

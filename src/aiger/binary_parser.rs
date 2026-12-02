@@ -1,7 +1,8 @@
 use std::io::{BufRead, Error, Read};
 
 use crate::aiger::{
-    AigerHeader, LineReader, Literals, parse_symbol_table_and_comments, resolve_labels_and_latches,
+    AigerHeader, LineReader, Literals, parse_symbol_table_and_comments, read_labels,
+    resolve_labels_and_latches,
 };
 use crate::graph::{AigBuilder, AigGraph, LatchInit, NodeId, SymbolTable};
 
@@ -21,9 +22,7 @@ pub fn parse_binary_aiger_into_graph(
 
     // Parse the ASCII-formatted lines.
     let mut latch_inputs: Vec<(NodeId, usize)> = Vec::with_capacity(header.num_inputs);
-    // outputs and the different asserts/assumptions are all essentially semantic labels for expressions
-    let mut label_lits: Vec<usize> = Vec::with_capacity(header.num_labels());
-    {
+    let (label_lits, justice_lens) = {
         let mut line_reader = LineReader::new(reader);
 
         // like in ascii parser, save latches for later
@@ -40,12 +39,8 @@ pub fn parse_binary_aiger_into_graph(
             literals.add(latch_lit, latch_id);
             latch_inputs.push((latch_id, latch_input_lit));
         }
-        // same idea for labels
-        for _ in 0..header.num_labels() {
-            let lit = line_reader.read_int()?.expect("malformed output literal");
-            label_lits.push(lit);
-        }
-    }
+        read_labels(&mut line_reader, &header)?
+    };
 
     for and_index in 0..header.num_and_gates {
         let lhs_lit: usize = 2 * (header.num_inputs + header.num_latches + and_index + 1);
@@ -67,7 +62,14 @@ pub fn parse_binary_aiger_into_graph(
         literals.add(lhs_lit, and_id);
     }
 
-    resolve_labels_and_latches(label_lits, latch_inputs, &header, &mut graph, &literals);
+    resolve_labels_and_latches(
+        label_lits,
+        justice_lens,
+        latch_inputs,
+        &header,
+        &mut graph,
+        &literals,
+    );
 
     // optional symbol table
     let mut line_reader = LineReader::new(reader);

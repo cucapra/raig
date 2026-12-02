@@ -49,10 +49,7 @@ fn write_ascii_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         writeln!(out, "{}", to_lit(input))?;
     }
     write_latches(g, AigerMode::Ascii, out)?;
-    for (_, _, node) in g.labels() {
-        writeln!(out, "{}", to_lit(node))?;
-    }
-
+    write_labels(g, out)?;
     for node in g.and_gates() {
         debug_assert!(g[node].is_and());
         let left = g[node].left();
@@ -73,9 +70,7 @@ fn write_binary_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
     }
 
     write_latches(g, AigerMode::Binary, out)?;
-    for (_, _, source) in g.labels() {
-        writeln!(out, "{}", to_lit(source))?;
-    }
+    write_labels(g, out)?;
     let num_inputs = g.inputs().len();
     let num_latches = g.latches().len();
     for (idx, gate) in g.and_gates().enumerate() {
@@ -92,6 +87,31 @@ fn write_binary_aiger_body(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         write_delta(out, delta1 as u64)?;
     }
 
+    Ok(())
+}
+
+fn write_labels(g: &AigGraph, out: &mut impl Write) -> Result<()> {
+    for (_, _, source) in g.labels() {
+        writeln!(out, "{}", to_lit(source))?;
+    }
+    for sources in g.justice() {
+        writeln!(out, "{}", sources.len())?;
+    }
+    for sources in g.justice() {
+        for (ii, &source) in sources.iter().enumerate() {
+            if ii == 0 {
+                write!(out, "{}", to_lit(source))?;
+            } else {
+                write!(out, " {}", to_lit(source))?;
+            }
+        }
+        if !sources.is_empty() {
+            writeln!(out)?;
+        }
+    }
+    for &source in g.fairness() {
+        writeln!(out, "{}", to_lit(source))?;
+    }
     Ok(())
 }
 

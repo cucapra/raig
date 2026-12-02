@@ -1,7 +1,8 @@
 use std::io::{BufRead, Error};
 
 use crate::aiger::{
-    AigerHeader, LineReader, Literals, parse_symbol_table_and_comments, resolve_labels_and_latches,
+    AigerHeader, LineReader, Literals, parse_symbol_table_and_comments, read_labels,
+    resolve_labels_and_latches,
 };
 use crate::graph::{AigBuilder, AigGraph, LatchInit, NodeId, SymbolTable};
 
@@ -40,13 +41,7 @@ pub fn parse_ascii_aiger_into_graph(
         latch_inputs.push((latch_id, latch_input_lit));
     }
 
-    // same idea for all labels, we save them for later
-    let mut label_lits: Vec<usize> = Vec::with_capacity(header.num_labels());
-
-    for _ in 0..header.num_labels() {
-        let output_lit = line_reader.read_int()?.expect("malformed output line");
-        label_lits.push(output_lit);
-    }
+    let (label_lits, justice_lens) = read_labels(&mut line_reader, &header)?;
 
     for _ in 0..header.num_and_gates {
         let [lhs_lit, rhs0_lit, rhs1_lit] = line_reader.read_ints()?.expect("malformed and line");
@@ -63,7 +58,14 @@ pub fn parse_ascii_aiger_into_graph(
         literals.add(lhs_lit, and_id);
     }
 
-    resolve_labels_and_latches(label_lits, latch_inputs, &header, &mut graph, &literals);
+    resolve_labels_and_latches(
+        label_lits,
+        justice_lens,
+        latch_inputs,
+        &header,
+        &mut graph,
+        &literals,
+    );
 
     // optional symbol table
     let (st, comments) = parse_symbol_table_and_comments(&mut line_reader)?;
@@ -73,7 +75,20 @@ pub fn parse_ascii_aiger_into_graph(
 #[cfg(test)]
 mod tests {
     use crate::aiger::run_parser_with_options;
-    use crate::graph::Value;
+    use crate::graph::{NodeId, Value};
+
+    #[test]
+    fn justice_properties_preserve_all_members() {
+        let circuit = b"aag 0 0 0 0 0 0 0 2\n2\n3\n0 0\n1 0 1\n";
+        let (graph, _, _) = run_parser_with_options(&mut circuit.as_slice(), false).unwrap();
+
+        assert_eq!(graph.justice().len(), 2);
+        assert_eq!(graph.justice()[0], &[NodeId::FALSE, NodeId::FALSE]);
+        assert_eq!(
+            graph.justice()[1],
+            &[NodeId::TRUE, NodeId::FALSE, NodeId::TRUE]
+        );
+    }
 
     fn do_test_latch_init(circuit: &[u8]) {
         let (graph, _, _) =
