@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn justice_properties_preserve_all_members() {
-        let circuit = b"aag 0 0 0 0 0 0 0 2\n2\n3\n0 0\n1 0 1\n";
+        let circuit = b"aag 0 0 0 0 0 0 0 2\n2\n3\n0\n0\n1\n0\n1\n";
         let (graph, _, _) = run_parser_with_options(&mut circuit.as_slice(), false).unwrap();
 
         assert_eq!(graph.justice().len(), 2);

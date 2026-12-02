@@ -98,15 +98,8 @@ fn write_labels(g: &AigGraph, out: &mut impl Write) -> Result<()> {
         writeln!(out, "{}", sources.len())?;
     }
     for sources in g.justice() {
-        for (ii, &source) in sources.iter().enumerate() {
-            if ii == 0 {
-                write!(out, "{}", to_lit(source))?;
-            } else {
-                write!(out, " {}", to_lit(source))?;
-            }
-        }
-        if !sources.is_empty() {
-            writeln!(out)?;
+        for &source in sources {
+            writeln!(out, "{}", to_lit(source))?;
         }
     }
     for &source in g.fairness() {

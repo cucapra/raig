@@ -185,12 +185,12 @@ fn read_labels<R: BufRead>(
         justice_lens.push(reader.read_int()?.expect("malformed justice size"));
     }
     for &len in &justice_lens {
-        if len == 0 {
-            continue;
+        for _ in 0..len {
+            let lit = reader.read_int()?.ok_or_else(|| {
+                Error::new(io::ErrorKind::InvalidData, "missing justice member literal")
+            })?;
+            label_lits.push(lit);
         }
-        let mut lits = reader.read_ints_to_vec()?;
-        debug_assert_eq!(len, lits.len());
-        label_lits.append(&mut lits);
     }
     for _ in 0..header.num_fairness {
         label_lits.push(reader.read_int()?.expect("malformed fairness literal"));
@@ -422,11 +422,6 @@ impl<'a, R: BufRead> LineReader<'a, R> {
     fn read_ints<const N: usize>(&mut self) -> std::io::Result<Option<[usize; N]>> {
         self.parser.read_line(self.reader)?;
         Ok(self.parser.parse_ints())
-    }
-
-    fn read_ints_to_vec(&mut self) -> std::io::Result<Vec<usize>> {
-        self.parser.read_line(self.reader)?;
-        Ok(self.parser.parse_ints_to_vec())
     }
 }
 
